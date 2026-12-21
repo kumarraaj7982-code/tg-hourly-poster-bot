@@ -1,144 +1,227 @@
-import fs from "node:fs/promises";
+// TG Bulk Poster — sender.mjs
+// Sends the next pending post from queue.json to a Telegram channel,
+// then marks it as sent so it is never posted twice.
+// Runs on GitHub Actions (Node 20+, no dependencies).
+//
+// Env: BOT_TOKEN, CHAT_ID (GitHub Secrets), QUEUE_PATH (default queue.json)
 
-const token = process.env.BOT_TOKEN;
-const chatId = process.env.CHAT_ID;
-const ghToken = process.env.GH_QUEUE_TOKEN;
-const repo = process.env.GH_REPO;
-const branch = process.env.GH_BRANCH || "main";
+import { readFile, writeFile } from 'node:fs/promises';
 
-const BATCH_SIZE = 20;
-const SLEEP_MS = 1500;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const BOT_TOKEN = process.env.BOT_TOKEN;
+const CHAT_ID = process.env.CHAT_ID;
+const QUEUE_PATH = process.env.QUEUE_PATH || 'queue.json';
+const MAX_TRIES_PER_RUN = 3; // if a post fails, try the next pending one (max 3 per run)
 
-async function readJson(file, fallback) {
-  try {
-    const raw = await fs.readFile(file, "utf8");
-    const data = JSON.parse(raw);
-    if (Array.isArray(fallback)) return Array.isArray(data) ? data : fallback;
-    return typeof data === "object" && data !== null ? data : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function normalizeUrl(url) {
-  if (!url) return "";
-  const trimmed = String(url).trim();
-  if (!trimmed) return "";
-  return trimmed.replace(/^Https:\/\//i, "https://");
-}
-
-async function sendItem(item) {
-  const link = normalizeUrl(item.link);
-  const image = normalizeUrl(item.image);
-  const comment = (item.comment || "").trim();
-
-  // अगर comment में पहले से ही link या कोई http लिंक मौजूद है, तो दोबारा link न जोड़ें
-  const hasLinkInComment =
-    link && comment.toLowerCase().includes(link.toLowerCase());
-  const hasAnyUrl = /https?:\/\//i.test(comment);
-  const caption =
-    hasLinkInComment || hasAnyUrl
-      ? comment
-      : [comment, link].filter(Boolean).join("\n\n");
-
-  const isVideo = /\.(mp4|mov|webm)(\?|$)/i.test(link);
-
-  let endpoint = "sendMessage";
-  let payload = { chat_id: chatId, text: caption || "Update" };
-
-  if (image) {
-    endpoint = "sendPhoto";
-    payload = { chat_id: chatId, photo: image, caption };
-  } else if (isVideo) {
-    endpoint = "sendVideo";
-    payload = { chat_id: chatId, video: link, caption: comment };
-  }
-
-  const res = await fetch(`https://api.telegram.org/bot${token}/${endpoint}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  const json = await res.json();
-  if (!res.ok || !json.ok) {
-    throw new Error(`TG ${endpoint} failed: ${JSON.stringify(json)}`);
-  }
-}
-
-async function putGhFile(path, data, message) {
-  const apiUrl = `https://api.github.com/repos/${repo}/contents/${path}`;
-  const headers = {
-    Authorization: `Bearer ${ghToken}`,
-    Accept: "application/vnd.github+json",
-    "Content-Type": "application/json",
-  };
-
-  let sha;
-  const getRes = await fetch(`${apiUrl}?ref=${encodeURIComponent(branch)}`, { headers });
-  if (getRes.ok) {
-    const meta = await getRes.json();
-    sha = meta.sha;
-  }
-
-  const content = Buffer.from(JSON.stringify(data, null, 2) + "\n", "utf8").toString("base64");
-  const body = { message, content, branch };
-  if (sha) body.sha = sha;
-
-  const putRes = await fetch(apiUrl, {
-    method: "PUT",
-    headers,
-    body: JSON.stringify(body),
-  });
-  if (!putRes.ok) {
-    throw new Error(`GH PUT ${path} failed: ${await putRes.text()}`);
-  }
-}
-
-if (!token || !chatId) {
-  console.error("BOT_TOKEN ya CHAT_ID missing");
+if (!BOT_TOKEN || !CHAT_ID) {
+  console.error('Missing BOT_TOKEN or CHAT_ID secret.');
   process.exit(1);
 }
 
-let queue = await readJson("queue.json", []);
-let archive = await readJson("archive.json", []);
-const state = await readJson("loop_state.json", { cursor: 0 });
-let cursor = Number.isInteger(state.cursor) && state.cursor >= 0 ? state.cursor : 0;
+const API = `https://api.telegram.org/bot${BOT_TOKEN}`;
+const CAPTION_LIMIT = 1024; // photo / video caption
+const TEXT_LIMIT = 4096; // plain message
 
-const batch = [];
-let usedNewQueue = false;
+const IMAGE_RE = /\.(jpe?g|png|webp|gif)(\?.*)?$/i;
+const VIDEO_RE = /\.(mp4|mov|m4v|webm|mkv)(\?.*)?$/i;
+const URL_RE = /https?:\/\/[^\s<>"']+/gi;
 
-if (queue.length > 0) {
-  usedNewQueue = true;
-  const take = queue.slice(0, BATCH_SIZE);
-  queue = queue.slice(BATCH_SIZE);
-  batch.push(...take);
-  archive = archive.concat(take);
-} else if (archive.length > 0) {
-  const count = Math.min(BATCH_SIZE, archive.length);
-  for (let i = 0; i < count; i++) {
-    batch.push(archive[(cursor + i) % archive.length]);
+// ---------- helpers ----------
+const esc = (s = '') =>
+  String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+const stripTags = (s = '') =>
+  String(s)
+    .replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, '&');
+
+export function normUrl(u = '') {
+  try {
+    const url = new URL(String(u).trim());
+    url.hash = '';
+    url.hostname = url.hostname.toLowerCase().replace(/^www\./, '');
+    [...url.searchParams.keys()].forEach((k) => {
+      if (/^(utm_|fbclid|gclid|si$|igshid)/i.test(k)) url.searchParams.delete(k);
+    });
+    return url.toString().replace(/\/$/, '');
+  } catch {
+    return String(u).trim().toLowerCase().replace(/\/$/, '');
   }
-  cursor = (cursor + count) % archive.length;
-} else {
-  console.log("Queue aur archive dono khali hain.");
+}
+
+const isDirectVideo = (u) => !!u && VIDEO_RE.test(u);
+
+// The one link a post should carry: explicit link, else the video URL
+// when the video is not sent as a native Telegram video.
+function primaryLink(p) {
+  if (p.link) return p.link.trim();
+  if (p.video && !isDirectVideo(p.video)) return p.video.trim();
+  return '';
+}
+
+// Build a clean caption: bold title, body, a single link — no duplicates.
+export function buildCaption(p, limit) {
+  const link = primaryLink(p);
+  const key = link && normUrl(link);
+  // media URLs are already the photo/video itself — never repeat them in the text
+  const seen = new Set([p.video, p.image].filter(Boolean).map(normUrl));
+
+  let body = String(p.caption || '')
+    // remove every copy of the primary link (and repeated URLs) from the body
+    .replace(/<a\s+href="([^"]+)"[^>]*>(.*?)<\/a>/gi, (m, href, txt) => {
+      const k = normUrl(href);
+      if (k === key || seen.has(k)) return txt === href ? '' : txt;
+      seen.add(k);
+      return m;
+    })
+    .replace(URL_RE, (u) => {
+      const k = normUrl(u);
+      if (k === key || seen.has(k)) return '';
+      seen.add(k);
+      return u;
+    })
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+  const title = p.title ? `<b>${esc(p.title.trim())}</b>` : '';
+  const linkLine = link ? `🔗 ${esc(link)}` : '';
+  const join = (b) => [title, b, linkLine].filter(Boolean).join('\n\n');
+
+  let out = join(body);
+  if (stripTags(out).length > limit) {
+    // too long: drop formatting from the body and trim it, keep title + link
+    const room = limit - stripTags(join('')).length - 4;
+    body = esc(stripTags(body).slice(0, Math.max(0, room)).trimEnd()) + '…';
+    out = join(body);
+  }
+  return out;
+}
+
+async function tg(method, payload) {
+  const res = await fetch(`${API}/${method}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!data.ok) throw new Error(`${method}: ${data.description || res.status}`);
+  return data.result;
+}
+
+// Try with HTML formatting; if Telegram rejects the markup, resend as plain text.
+async function sendWithFallback(method, payload, field) {
+  try {
+    return await tg(method, { ...payload, parse_mode: 'HTML' });
+  } catch (e) {
+    if (!/parse entities|can't parse/i.test(e.message)) throw e;
+    console.warn('HTML rejected, sending plain text:', e.message);
+    return await tg(method, { ...payload, [field]: stripTags(payload[field]) });
+  }
+}
+
+async function sendPost(p) {
+  const base = { chat_id: CHAT_ID };
+  const img = p.image?.trim();
+  const vid = p.video?.trim();
+
+  // 1) native video when the URL is a direct file
+  if (isDirectVideo(vid)) {
+    try {
+      return await sendWithFallback(
+        'sendVideo',
+        { ...base, video: vid, caption: buildCaption(p, CAPTION_LIMIT), supports_streaming: true },
+        'caption',
+      );
+    } catch (e) {
+      console.warn('sendVideo failed, falling back:', e.message);
+      p = { ...p, link: p.link || vid }; // keep the video reachable as the link
+    }
+  }
+
+  // 2) photo with caption
+  if (img) {
+    try {
+      return await sendWithFallback(
+        'sendPhoto',
+        { ...base, photo: img, caption: buildCaption(p, CAPTION_LIMIT) },
+        'caption',
+      );
+    } catch (e) {
+      console.warn('sendPhoto failed, falling back to text:', e.message);
+    }
+  }
+
+  // 3) text message with link preview
+  const link = primaryLink(p);
+  return await sendWithFallback(
+    'sendMessage',
+    {
+      ...base,
+      text: buildCaption(p, TEXT_LIMIT),
+      link_preview_options: link ? { url: link, prefer_large_media: true } : { is_disabled: true },
+    },
+    'text',
+  );
+}
+
+// ---------- main ----------
+const RESULT_FILE = process.env.RESULT_FILE || '/tmp/tg-result.json';
+
+async function loadQueue() {
+  const raw = await readFile(QUEUE_PATH, 'utf8').catch(() => '{"version":1,"posts":[]}');
+  const queue = JSON.parse(raw);
+  return { queue, posts: Array.isArray(queue) ? queue : queue.posts || [] };
+}
+
+async function saveQueue(queue, posts) {
+  const out = Array.isArray(queue) ? posts : { ...queue, posts, updatedAt: new Date().toISOString() };
+  await writeFile(QUEUE_PATH, JSON.stringify(out, null, 2) + '\n');
+}
+
+// `node sender.mjs --apply` re-applies this run's status changes onto a freshly
+// pulled queue.json, so posts added from the Studio meanwhile are never lost.
+if (process.argv.includes('--apply')) {
+  const updates = JSON.parse(await readFile(RESULT_FILE, 'utf8').catch(() => '[]'));
+  const { queue, posts } = await loadQueue();
+  for (const u of updates) {
+    const p = posts.find((x) => x.id === u.id);
+    if (p) Object.assign(p, u.patch);
+  }
+  await saveQueue(queue, posts);
+  console.log(`Applied ${updates.length} update(s) to ${QUEUE_PATH}`);
   process.exit(0);
 }
 
-for (const item of batch) {
-  await sendItem(item);
-  await sleep(SLEEP_MS);
-}
+const { queue, posts } = await loadQueue();
+const updates = [];
+let tries = 0;
+let sentOne = false;
 
-console.log(`Sent ${batch.length} posts (newQueue=${usedNewQueue}).`);
-
-if (ghToken && repo) {
-  if (usedNewQueue) {
-    await putGhFile("queue.json", queue, "chore: pop batch from queue [skip ci]");
-    await putGhFile("archive.json", archive, "chore: append sent batch to archive [skip ci]");
-  } else {
-    await putGhFile("loop_state.json", { cursor }, "chore: update loop cursor [skip ci]");
+for (const p of posts) {
+  if ((p.status || 'pending') !== 'pending') continue;
+  if (tries++ >= MAX_TRIES_PER_RUN) break;
+  if (!p.id) p.id = `p_${Date.now().toString(36)}_${tries}`;
+  try {
+    const msg = await sendPost(p);
+    const patch = { status: 'sent', sentAt: new Date().toISOString(), messageId: msg?.message_id ?? null, error: null };
+    Object.assign(p, patch);
+    updates.push({ id: p.id, patch });
+    console.log(`Sent: ${p.title || p.id} (message ${patch.messageId})`);
+    sentOne = true;
+    break;
+  } catch (e) {
+    const patch = { status: 'failed', error: String(e.message || e).slice(0, 300), failedAt: new Date().toISOString() };
+    Object.assign(p, patch);
+    updates.push({ id: p.id, patch });
+    console.error(`Failed: ${p.title || p.id} — ${patch.error}`);
   }
-} else {
-  console.warn("GH_QUEUE_TOKEN ya GH_REPO missing; repo files update nahi hue.");
 }
+
+if (tries === 0) console.log('Queue empty — nothing to send.');
+await writeFile(RESULT_FILE, JSON.stringify(updates));
+await saveQueue(queue, posts);
+if (tries > 0 && !sentOne) process.exitCode = 1;
