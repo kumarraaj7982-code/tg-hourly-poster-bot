@@ -32,7 +32,16 @@ async function sendItem(item) {
   const link = normalizeUrl(item.link);
   const image = normalizeUrl(item.image);
   const comment = (item.comment || "").trim();
-  const caption = [comment, link].filter(Boolean).join("\n\n");
+
+  // अगर comment में पहले से ही link या कोई http लिंक मौजूद है, तो दोबारा link न जोड़ें
+  const hasLinkInComment =
+    link && comment.toLowerCase().includes(link.toLowerCase());
+  const hasAnyUrl = /https?:\/\//i.test(comment);
+  const caption =
+    hasLinkInComment || hasAnyUrl
+      ? comment
+      : [comment, link].filter(Boolean).join("\n\n");
+
   const isVideo = /\.(mp4|mov|webm)(\?|$)/i.test(link);
 
   let endpoint = "sendMessage";
