@@ -12,26 +12,38 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function readJson(file, fallback) {
   try {
-    const data = JSON.parse(await fs.readFile(file, "utf8"));
-    return Array.isArray(data) || (typeof data === "object" && data !== null) ? data : fallback;
+    const raw = await fs.readFile(file, "utf8");
+    const data = JSON.parse(raw);
+    if (Array.isArray(fallback)) return Array.isArray(data) ? data : fallback;
+    return typeof data === "object" && data !== null ? data : fallback;
   } catch {
     return fallback;
   }
 }
 
+function normalizeUrl(url) {
+  if (!url) return "";
+  const trimmed = String(url).trim();
+  if (!trimmed) return "";
+  return trimmed.replace(/^Https:\/\//i, "https://");
+}
+
 async function sendItem(item) {
-  const caption = [item.comment, item.link].filter(Boolean).join("\n\n");
-  const isVideo = /\.(mp4|mov|webm)(\?|$)/i.test(item.link || "");
+  const link = normalizeUrl(item.link);
+  const image = normalizeUrl(item.image);
+  const comment = (item.comment || "").trim();
+  const caption = [comment, link].filter(Boolean).join("\n\n");
+  const isVideo = /\.(mp4|mov|webm)(\?|$)/i.test(link);
 
   let endpoint = "sendMessage";
   let payload = { chat_id: chatId, text: caption || "Update" };
 
-  if (item.image) {
+  if (image) {
     endpoint = "sendPhoto";
-    payload = { chat_id: chatId, photo: item.image, caption };
+    payload = { chat_id: chatId, photo: image, caption };
   } else if (isVideo) {
     endpoint = "sendVideo";
-    payload = { chat_id: chatId, video: item.link, caption: item.comment || "" };
+    payload = { chat_id: chatId, video: link, caption: comment };
   }
 
   const res = await fetch(`https://api.telegram.org/bot${token}/${endpoint}`, {
@@ -60,11 +72,15 @@ async function putGhFile(path, data, message) {
     sha = meta.sha;
   }
 
-  const content = Buffer.from(JSON.stringify(data, null, 2) + "\n").toString("base64");
+  const content = Buffer.from(JSON.stringify(data, null, 2) + "\n", "utf8").toString("base64");
   const body = { message, content, branch };
   if (sha) body.sha = sha;
 
-  const putRes = await fetch(apiUrl, { method: "PUT", headers, body: JSON.stringify(body) });
+  const putRes = await fetch(apiUrl, {
+    method: "PUT",
+    headers,
+    body: JSON.stringify(body),
+  });
   if (!putRes.ok) {
     throw new Error(`GH PUT ${path} failed: ${await putRes.text()}`);
   }
@@ -77,18 +93,19 @@ if (!token || !chatId) {
 
 let queue = await readJson("queue.json", []);
 let archive = await readJson("archive.json", []);
-let state = await readJson("loop_state.json", { cursor: 0 });
-let cursor = Number.isInteger(state.cursor) ? state.cursor : 0;
+const state = await readJson("loop_state.json", { cursor: 0 });
+let cursor = Number.isInteger(state.cursor) && state.cursor >= 0 ? state.cursor : 0;
 
-let batch = [];
+const batch = [];
 let usedNewQueue = false;
 
-if (Array.isArray(queue) && queue.length > 0) {
+if (queue.length > 0) {
   usedNewQueue = true;
-  batch = queue.slice(0, BATCH_SIZE);
+  const take = queue.slice(0, BATCH_SIZE);
   queue = queue.slice(BATCH_SIZE);
-  archive = archive.concat(batch);
-} else if (Array.isArray(archive) && archive.length > 0) {
+  batch.push(...take);
+  archive = archive.concat(take);
+} else if (archive.length > 0) {
   const count = Math.min(BATCH_SIZE, archive.length);
   for (let i = 0; i < count; i++) {
     batch.push(archive[(cursor + i) % archive.length]);
@@ -113,4 +130,6 @@ if (ghToken && repo) {
   } else {
     await putGhFile("loop_state.json", { cursor }, "chore: update loop cursor [skip ci]");
   }
+} else {
+  console.warn("GH_QUEUE_TOKEN ya GH_REPO missing; repo files update nahi hue.");
 }
