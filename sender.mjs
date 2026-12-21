@@ -6,85 +6,91 @@ const ghToken = process.env.GH_QUEUE_TOKEN;
 const repo = process.env.GH_REPO;
 const branch = process.env.GH_BRANCH || "main";
 
-if (!token || !chatId) {
-  console.error("BOT_TOKEN ya CHAT_ID missing hai");
-  process.exit(1);
+const BATCH_SIZE = 20;
+const SLEEP_MS = 1500;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function readJson(file, fallback) {
+  try {
+    const data = JSON.parse(await fs.readFile(file, "utf8"));
+    return Array.isArray(data) || (typeof data === "object" && data !== null) ? data : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
-const queuePath = "queue.json";
-const queue = JSON.parse(await fs.readFile(queuePath, "utf8"));
+async function sendItem(item) {
+  const caption = [item.comment, item.link].filter(Boolean).join("\n\n");
+  const isVideo = /\.(mp4|mov|webm)(\?|$)/i.test(item.link || "");
 
-if (!Array.isArray(queue) || queue.length === 0) {
-  console.log("Queue khali hai.");
-  process.exit(0);
+  let endpoint = "sendMessage";
+  let payload = { chat_id: chatId, text: caption || "Update" };
+
+  if (item.image) {
+    endpoint = "sendPhoto";
+    payload = { chat_id: chatId, photo: item.image, caption };
+  } else if (isVideo) {
+    endpoint = "sendVideo";
+    payload = { chat_id: chatId, video: item.link, caption: item.comment || "" };
+  }
+
+  const res = await fetch(`https://api.telegram.org/bot${token}/${endpoint}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const json = await res.json();
+  if (!res.ok || !json.ok) {
+    throw new Error(`TG ${endpoint} failed: ${JSON.stringify(json)}`);
+  }
 }
 
-const item = queue[0];
-const caption =
-  [item.comment, item.link].filter(Boolean).join("\n\n") ||
-  `Hourly update: ${new Date().toISOString()}`;
-
-const endpoint = item.image ? "sendPhoto" : "sendMessage";
-const payload = item.image
-  ? { chat_id: chatId, photo: item.image, caption }
-  : { chat_id: chatId, text: caption };
-
-const tgRes = await fetch(`https://api.telegram.org/bot${token}/${endpoint}`, {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify(payload),
-});
-
-const tgData = await tgRes.json();
-if (!tgRes.ok || !tgData.ok) {
-  console.error("Telegram API error:", tgData);
-  process.exit(1);
-}
-
-console.log("Posted:", tgData.result.message_id);
-
-const remaining = queue.slice(1);
-if (!ghToken || !repo) {
-  console.log("GH_QUEUE_TOKEN/GH_REPO missing; queue update skip.");
-  process.exit(0);
-}
-
-const apiBase = `https://api.github.com/repos/${repo}/contents/${queuePath}`;
-const getRes = await fetch(`${apiBase}?ref=${encodeURIComponent(branch)}`, {
-  headers: {
-    Authorization: `Bearer ${ghToken}`,
-    Accept: "application/vnd.github+json",
-  },
-});
-
-if (!getRes.ok) {
-  console.error("GitHub GET failed:", await getRes.text());
-  process.exit(1);
-}
-
-const fileMeta = await getRes.json();
-const content = Buffer.from(
-  JSON.stringify(remaining, null, 2) + "\n"
-).toString("base64");
-
-const putRes = await fetch(apiBase, {
-  method: "PUT",
-  headers: {
+async function putGhFile(path, data, message) {
+  const apiUrl = `https://api.github.com/repos/${repo}/contents/${path}`;
+  const headers = {
     Authorization: `Bearer ${ghToken}`,
     Accept: "application/vnd.github+json",
     "Content-Type": "application/json",
-  },
-  body: JSON.stringify({
-    message: "chore: pop posted item from queue [skip ci]",
-    content,
-    sha: fileMeta.sha,
-    branch,
-  }),
-});
+  };
 
-if (!putRes.ok) {
-  console.error("GitHub PUT failed:", await putRes.text());
+  let sha;
+  const getRes = await fetch(`${apiUrl}?ref=${encodeURIComponent(branch)}`, { headers });
+  if (getRes.ok) {
+    const meta = await getRes.json();
+    sha = meta.sha;
+  }
+
+  const content = Buffer.from(JSON.stringify(data, null, 2) + "\n").toString("base64");
+  const body = { message, content, branch };
+  if (sha) body.sha = sha;
+
+  const putRes = await fetch(apiUrl, { method: "PUT", headers, body: JSON.stringify(body) });
+  if (!putRes.ok) {
+    throw new Error(`GH PUT ${path} failed: ${await putRes.text()}`);
+  }
+}
+
+if (!token || !chatId) {
+  console.error("BOT_TOKEN ya CHAT_ID missing");
   process.exit(1);
 }
 
-console.log("Queue updated. Remaining:", remaining.length);
+let queue = await readJson("queue.json", []);
+let archive = await readJson("archive.json", []);
+let state = await readJson("loop_state.json", { cursor: 0 });
+let cursor = Number.isInteger(state.cursor) ? state.cursor : 0;
+
+let batch = [];
+let usedNewQueue = false;
+
+if (Array.isArray(queue) && queue.length > 0) {
+  usedNewQueue = true;
+  batch = queue.slice(0, BATCH_SIZE);
+  queue = queue.slice(BATCH_SIZE);
+  archive = archive.concat(batch);
+} else if (Array.isArray(archive) && archive.length > 0) {
+  const count = Math.min(BATCH_SIZE, archive.length);
+  for (let i = 0; i < count; i++) {
+    batch.push(archive[(cursor + i) % archive.length]);
+  }
+  cursor = (cursor + count) %
