@@ -93,4 +93,24 @@ if (Array.isArray(queue) && queue.length > 0) {
   for (let i = 0; i < count; i++) {
     batch.push(archive[(cursor + i) % archive.length]);
   }
-  cursor = (cursor + count) %
+  cursor = (cursor + count) % archive.length;
+} else {
+  console.log("Queue aur archive dono khali hain.");
+  process.exit(0);
+}
+
+for (const item of batch) {
+  await sendItem(item);
+  await sleep(SLEEP_MS);
+}
+
+console.log(`Sent ${batch.length} posts (newQueue=${usedNewQueue}).`);
+
+if (ghToken && repo) {
+  if (usedNewQueue) {
+    await putGhFile("queue.json", queue, "chore: pop batch from queue [skip ci]");
+    await putGhFile("archive.json", archive, "chore: append sent batch to archive [skip ci]");
+  } else {
+    await putGhFile("loop_state.json", { cursor }, "chore: update loop cursor [skip ci]");
+  }
+}
