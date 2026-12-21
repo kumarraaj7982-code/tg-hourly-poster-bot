@@ -1,0 +1,12 @@
+[
+  {
+    "link": "https://example.com/post-1",
+    "image": "https://example.com/img-1.jpg",
+    "comment": "पहला कमेंट या कैप्शन"
+  },
+  {
+    "link": "https://example.com/post-2",
+    "image": "",
+    "comment": "बिना इमेज वाली पोस्ट"
+  }
+]
