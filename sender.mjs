@@ -1,8 +1,5 @@
-// TG Bulk Poster — sender.mjs (20 posts/hour + Auto-repeat Loop)
-// Sends up to POSTS_PER_RUN posts from queue.json to a Telegram channel.
-// When all posts are sent, it resets them to pending so they repeat next hour.
+// TG Bulk Poster — sender.mjs (20 posts/hour + Auto-repeat Loop + Default Caption)
 // Runs on GitHub Actions (Node 20+, no dependencies).
-//
 // Env: BOT_TOKEN, CHAT_ID (GitHub Secrets), QUEUE_PATH (default queue.json)
 
 import { readFile, writeFile } from 'node:fs/promises';
@@ -12,6 +9,7 @@ const CHAT_ID = process.env.CHAT_ID;
 const QUEUE_PATH = process.env.QUEUE_PATH || 'queue.json';
 const POSTS_PER_RUN = 20; // Ek run (ghante) mein max kitni posts bhejni hain
 const DELAY_MS = 2500; // Har post ke beech 2.5 second ka gap (Telegram safety ke liye)
+const DEFAULT_FOOTER = '<b>Watch All 18+Videos 🍑👇</b>\n\nhttps://www.desivideo.cc.cd';
 
 if (!BOT_TOKEN || !CHAT_ID) {
   console.error('Missing BOT_TOKEN or CHAT_ID secret.');
@@ -22,7 +20,6 @@ const API = `https://api.telegram.org/bot${BOT_TOKEN}`;
 const CAPTION_LIMIT = 1024; // photo / video caption
 const TEXT_LIMIT = 4096; // plain message
 
-const IMAGE_RE = /\.(jpe?g|png|webp|gif)(\?.*)?$/i;
 const VIDEO_RE = /\.(mp4|mov|m4v|webm|mkv)(\?.*)?$/i;
 const URL_RE = /https?:\/\/[^\s<>"']+/gi;
 
@@ -59,6 +56,7 @@ const isDirectVideo = (u) => !!u && VIDEO_RE.test(u);
 function primaryLink(p) {
   if (p.link) return p.link.trim();
   if (p.video && !isDirectVideo(p.video)) return p.video.trim();
+  if (p.video) return p.video.trim();
   return '';
 }
 
@@ -86,8 +84,10 @@ export function buildCaption(p, limit) {
     .trim();
 
   const title = p.title ? `<b>${esc(p.title.trim())}</b>` : '';
-  const linkLine = link ? `🔗 ${esc(link)}` : '';
-  const join = (b) => [title, b, linkLine].filter(Boolean).join('\n\n');
+  const linkLine = link ? `📥 <b>FULL VIDEO LINK 🔽</b>\n\n${esc(link)}` : '';
+  const footer = DEFAULT_FOOTER;
+
+  const join = (b) => [title, b, linkLine, footer].filter(Boolean).join('\n\n');
 
   let out = join(body);
   if (stripTags(out).length > limit) {
