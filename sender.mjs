@@ -1,8 +1,5 @@
-// TG Bulk Poster — sender.mjs
-// Sends the next pending post from queue.json to a Telegram channel,
-// then marks it as sent so it is never posted twice.
+// TG Bulk Poster — sender.mjs (20 posts/hour + Auto-repeat Loop + Default Caption)
 // Runs on GitHub Actions (Node 20+, no dependencies).
-//
 // Env: BOT_TOKEN, CHAT_ID (GitHub Secrets), QUEUE_PATH (default queue.json)
 
 import { readFile, writeFile } from 'node:fs/promises';
@@ -10,7 +7,9 @@ import { readFile, writeFile } from 'node:fs/promises';
 const BOT_TOKEN = process.env.BOT_TOKEN;
 const CHAT_ID = process.env.CHAT_ID;
 const QUEUE_PATH = process.env.QUEUE_PATH || 'queue.json';
-const MAX_TRIES_PER_RUN = 3; // if a post fails, try the next pending one (max 3 per run)
+const POSTS_PER_RUN = 20; // Ek run (ghante) mein max kitni posts bhejni hain
+const DELAY_MS = 2500; // Har post ke beech 2.5 second ka gap (Telegram safety ke liye)
+const DEFAULT_FOOTER = '<b>Watch All 18+Videos 🍑👇</b>\n\nhttps://www.desivideo.cc.cd';
 
 if (!BOT_TOKEN || !CHAT_ID) {
   console.error('Missing BOT_TOKEN or CHAT_ID secret.');
@@ -21,9 +20,10 @@ const API = `https://api.telegram.org/bot${BOT_TOKEN}`;
 const CAPTION_LIMIT = 1024; // photo / video caption
 const TEXT_LIMIT = 4096; // plain message
 
-const IMAGE_RE = /\.(jpe?g|png|webp|gif)(\?.*)?$/i;
 const VIDEO_RE = /\.(mp4|mov|m4v|webm|mkv)(\?.*)?$/i;
 const URL_RE = /https?:\/\/[^\s<>"']+/gi;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- helpers ----------
 const esc = (s = '') =>
@@ -53,23 +53,19 @@ export function normUrl(u = '') {
 
 const isDirectVideo = (u) => !!u && VIDEO_RE.test(u);
 
-// The one link a post should carry: explicit link, else the video URL
-// when the video is not sent as a native Telegram video.
 function primaryLink(p) {
   if (p.link) return p.link.trim();
   if (p.video && !isDirectVideo(p.video)) return p.video.trim();
+  if (p.video) return p.video.trim();
   return '';
 }
 
-// Build a clean caption: bold title, body, a single link — no duplicates.
 export function buildCaption(p, limit) {
   const link = primaryLink(p);
   const key = link && normUrl(link);
-  // media URLs are already the photo/video itself — never repeat them in the text
   const seen = new Set([p.video, p.image].filter(Boolean).map(normUrl));
 
   let body = String(p.caption || '')
-    // remove every copy of the primary link (and repeated URLs) from the body
     .replace(/<a\s+href="([^"]+)"[^>]*>(.*?)<\/a>/gi, (m, href, txt) => {
       const k = normUrl(href);
       if (k === key || seen.has(k)) return txt === href ? '' : txt;
@@ -88,12 +84,13 @@ export function buildCaption(p, limit) {
     .trim();
 
   const title = p.title ? `<b>${esc(p.title.trim())}</b>` : '';
-  const linkLine = link ? `🔗 ${esc(link)}` : '';
-  const join = (b) => [title, b, linkLine].filter(Boolean).join('\n\n');
+  const linkLine = link ? `📥 <b>FULL VIDEO LINK 🔽</b>\n\n${esc(link)}` : '';
+  const footer = DEFAULT_FOOTER;
+
+  const join = (b) => [title, b, linkLine, footer].filter(Boolean).join('\n\n');
 
   let out = join(body);
   if (stripTags(out).length > limit) {
-    // too long: drop formatting from the body and trim it, keep title + link
     const room = limit - stripTags(join('')).length - 4;
     body = esc(stripTags(body).slice(0, Math.max(0, room)).trimEnd()) + '…';
     out = join(body);
@@ -112,7 +109,6 @@ async function tg(method, payload) {
   return data.result;
 }
 
-// Try with HTML formatting; if Telegram rejects the markup, resend as plain text.
 async function sendWithFallback(method, payload, field) {
   try {
     return await tg(method, { ...payload, parse_mode: 'HTML' });
@@ -128,7 +124,6 @@ async function sendPost(p) {
   const img = p.image?.trim();
   const vid = p.video?.trim();
 
-  // 1) native video when the URL is a direct file
   if (isDirectVideo(vid)) {
     try {
       return await sendWithFallback(
@@ -138,11 +133,10 @@ async function sendPost(p) {
       );
     } catch (e) {
       console.warn('sendVideo failed, falling back:', e.message);
-      p = { ...p, link: p.link || vid }; // keep the video reachable as the link
+      p = { ...p, link: p.link || vid };
     }
   }
 
-  // 2) photo with caption
   if (img) {
     try {
       return await sendWithFallback(
@@ -155,7 +149,6 @@ async function sendPost(p) {
     }
   }
 
-  // 3) text message with link preview
   const link = primaryLink(p);
   return await sendWithFallback(
     'sendMessage',
@@ -182,8 +175,6 @@ async function saveQueue(queue, posts) {
   await writeFile(QUEUE_PATH, JSON.stringify(out, null, 2) + '\n');
 }
 
-// `node sender.mjs --apply` re-applies this run's status changes onto a freshly
-// pulled queue.json, so posts added from the Studio meanwhile are never lost.
 if (process.argv.includes('--apply')) {
   const updates = JSON.parse(await readFile(RESULT_FILE, 'utf8').catch(() => '[]'));
   const { queue, posts } = await loadQueue();
@@ -198,30 +189,55 @@ if (process.argv.includes('--apply')) {
 
 const { queue, posts } = await loadQueue();
 const updates = [];
-let tries = 0;
-let sentOne = false;
+
+if (posts.length === 0) {
+  console.log('Queue empty — nothing to send.');
+  await writeFile(RESULT_FILE, JSON.stringify(updates));
+  await saveQueue(queue, posts);
+  process.exit(0);
+}
+
+// Auto-repeat (loop): agar koi pending post nahi bachi, to sabko wapas pending kar do
+const hasPending = posts.some((p) => (p.status || 'pending') === 'pending');
+if (!hasPending) {
+  console.log('All posts were sent — resetting queue for repeat loop.');
+  for (const p of posts) {
+    if (!p.id) p.id = `p_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const patch = { status: 'pending', error: null };
+    Object.assign(p, patch);
+    updates.push({ id: p.id, patch });
+  }
+}
+
+let sentCount = 0;
+let triedCount = 0;
 
 for (const p of posts) {
   if ((p.status || 'pending') !== 'pending') continue;
-  if (tries++ >= MAX_TRIES_PER_RUN) break;
-  if (!p.id) p.id = `p_${Date.now().toString(36)}_${tries}`;
+  if (triedCount >= POSTS_PER_RUN) break;
+  triedCount++;
+
+  if (!p.id) p.id = `p_${Date.now().toString(36)}_${triedCount}`;
   try {
     const msg = await sendPost(p);
     const patch = { status: 'sent', sentAt: new Date().toISOString(), messageId: msg?.message_id ?? null, error: null };
     Object.assign(p, patch);
     updates.push({ id: p.id, patch });
-    console.log(`Sent: ${p.title || p.id} (message ${patch.messageId})`);
-    sentOne = true;
-    break;
+    console.log(`[${triedCount}/${POSTS_PER_RUN}] Sent: ${p.title || p.id} (message ${patch.messageId})`);
+    sentCount++;
   } catch (e) {
     const patch = { status: 'failed', error: String(e.message || e).slice(0, 300), failedAt: new Date().toISOString() };
     Object.assign(p, patch);
     updates.push({ id: p.id, patch });
-    console.error(`Failed: ${p.title || p.id} — ${patch.error}`);
+    console.error(`[${triedCount}/${POSTS_PER_RUN}] Failed: ${p.title || p.id} — ${patch.error}`);
+  }
+
+  if (triedCount < POSTS_PER_RUN) {
+    await sleep(DELAY_MS);
   }
 }
 
-if (tries === 0) console.log('Queue empty — nothing to send.');
+console.log(`Done! Sent ${sentCount}/${triedCount} post(s) in this run.`);
 await writeFile(RESULT_FILE, JSON.stringify(updates));
 await saveQueue(queue, posts);
-if (tries > 0 && !sentOne) process.exitCode = 1;
+if (triedCount > 0 && sentCount === 0) process.exitCode = 1;
