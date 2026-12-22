@@ -1,4 +1,4 @@
-// TG Bulk Poster — sender.mjs (20 posts/hour + Auto-repeat Loop + Default Caption)
+// TG Bulk Poster — sender.mjs (TG Studio + Legacy Comment + 20 posts/hr + Auto-repeat)
 // Runs on GitHub Actions (Node 20+, no dependencies).
 // Env: BOT_TOKEN, CHAT_ID (GitHub Secrets), QUEUE_PATH (default queue.json)
 
@@ -8,7 +8,7 @@ const BOT_TOKEN = process.env.BOT_TOKEN;
 const CHAT_ID = process.env.CHAT_ID;
 const QUEUE_PATH = process.env.QUEUE_PATH || 'queue.json';
 const POSTS_PER_RUN = 20; // Ek run (ghante) mein max kitni posts bhejni hain
-const DELAY_MS = 2500; // Har post ke beech 2.5 second ka gap (Telegram safety ke liye)
+const DELAY_MS = 2500; // Har post ke beech 2.5 second ka gap
 const DEFAULT_FOOTER = '<b>Watch All 18+Videos 🍑👇</b>\n\nhttps://www.desivideo.cc.cd';
 
 if (!BOT_TOKEN || !CHAT_ID) {
@@ -65,7 +65,12 @@ export function buildCaption(p, limit) {
   const key = link && normUrl(link);
   const seen = new Set([p.video, p.image].filter(Boolean).map(normUrl));
 
-  let body = String(p.caption || '')
+  // TG Studio ka `caption` ya purani posts ka `comment` — dono padhega
+  const rawBody = String(p.caption || p.comment || '');
+  const hasFooterAlready = /desivideo\.cc\.cd|Watch All 18\+Videos/i.test(rawBody);
+  const hasLinkHeader = /FULL VIDEO LINK/i.test(rawBody);
+
+  let body = rawBody
     .replace(/<a\s+href="([^"]+)"[^>]*>(.*?)<\/a>/gi, (m, href, txt) => {
       const k = normUrl(href);
       if (k === key || seen.has(k)) return txt === href ? '' : txt;
@@ -84,8 +89,8 @@ export function buildCaption(p, limit) {
     .trim();
 
   const title = p.title ? `<b>${esc(p.title.trim())}</b>` : '';
-  const linkLine = link ? `📥 <b>FULL VIDEO LINK 🔽</b>\n\n${esc(link)}` : '';
-  const footer = DEFAULT_FOOTER;
+  const linkLine = link && !hasLinkHeader ? `📥 <b>FULL VIDEO LINK 🔽</b>\n\n${esc(link)}` : (link && hasLinkHeader ? esc(link) : '');
+  const footer = hasFooterAlready ? '' : DEFAULT_FOOTER;
 
   const join = (b) => [title, b, linkLine, footer].filter(Boolean).join('\n\n');
 
