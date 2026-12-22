@@ -1,29 +1,54 @@
-name: Hourly Poster
+# TG Bulk Poster — .github/workflows/post.yml
+# Triggered every hour by cron-job.org (workflow_dispatch API).
+name: Post next to Telegram
 
 on:
-  schedule:
-    - cron: '15 * * * *' # Har ghante ke 15th minute par chalega
   workflow_dispatch:
+  # Optional backup schedule (GitHub cron can be delayed). Uncomment to use:
+  # schedule:
+  #   - cron: '7 * * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tg-poster
+  cancel-in-progress: false
 
 jobs:
   post:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    timeout-minutes: 5
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: 20
 
-      - name: Run sender
+      - name: Send next post
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CHAT_ID: ${{ secrets.CHAT_ID }}
-          GH_QUEUE_TOKEN: ${{ secrets.QUEUE_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          GH_BRANCH: ${{ github.ref_name }}
+          QUEUE_PATH: queue.json
         run: node sender.mjs
+
+      - name: Save queue
+        if: always()
+        env:
+          QUEUE_PATH: queue.json
+        run: |
+          git config user.name "tg-poster-bot"
+          git config user.email "tg-poster-bot@users.noreply.github.com"
+          [ -s /tmp/tg-result.json ] || exit 0
+          for i in 1 2 3 4; do
+            git fetch origin "$GITHUB_REF_NAME"
+            git reset --hard "origin/$GITHUB_REF_NAME"
+            node sender.mjs --apply
+            git add queue.json
+            git diff --cached --quiet && exit 0
+            git commit -m "queue: update post status [skip ci]"
+            git push origin "HEAD:$GITHUB_REF_NAME" && exit 0
+            sleep $((i * 3))
+          done
+          exit 1
