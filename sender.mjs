@@ -1,4 +1,4 @@
-// TG Bulk Poster — sender.mjs (TG Studio + Legacy Comment + 20 posts/hr + Auto-repeat)
+// TG Bulk Poster — sender.mjs (Clean Format + Image Retry/Upload + 20 posts/hr + Auto-repeat + --apply fix)
 // Runs on GitHub Actions (Node 20+, no dependencies).
 // Env: BOT_TOKEN, CHAT_ID (GitHub Secrets), QUEUE_PATH (default queue.json)
 
@@ -7,25 +7,24 @@ import { readFile, writeFile } from 'node:fs/promises';
 const BOT_TOKEN = process.env.BOT_TOKEN;
 const CHAT_ID = process.env.CHAT_ID;
 const QUEUE_PATH = process.env.QUEUE_PATH || 'queue.json';
-const POSTS_PER_RUN = 20; // Ek run (ghante) mein max kitni posts bhejni hain
-const DELAY_MS = 2500; // Har post ke beech 2.5 second ka gap
-const DEFAULT_FOOTER = '<b>Watch All 18+Videos 🍑👇</b>\n\nhttps://www.desivideo.cc.cd';
+const POSTS_PER_RUN = 20;
+const DELAY_MS = 2500;
+const DEFAULT_FOOTER = 'Watch All 18+Videos 🍑👇\n\nhttps://www.desivideo.cc.cd';
 
-if (!BOT_TOKEN || !CHAT_ID) {
+const isApplyMode = process.argv.includes('--apply');
+
+if (!isApplyMode && (!BOT_TOKEN || !CHAT_ID)) {
   console.error('Missing BOT_TOKEN or CHAT_ID secret.');
   process.exit(1);
 }
 
 const API = `https://api.telegram.org/bot${BOT_TOKEN}`;
-const CAPTION_LIMIT = 1024; // photo / video caption
-const TEXT_LIMIT = 4096; // plain message
-
+const CAPTION_LIMIT = 1024;
+const TEXT_LIMIT = 4096;
 const VIDEO_RE = /\.(mp4|mov|m4v|webm|mkv)(\?.*)?$/i;
-const URL_RE = /https?:\/\/[^\s<>"']+/gi;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ---------- helpers ----------
 const esc = (s = '') =>
   String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -37,68 +36,24 @@ const stripTags = (s = '') =>
     .replace(/&quot;/g, '"')
     .replace(/&amp;/g, '&');
 
-export function normUrl(u = '') {
-  try {
-    const url = new URL(String(u).trim());
-    url.hash = '';
-    url.hostname = url.hostname.toLowerCase().replace(/^www\./, '');
-    [...url.searchParams.keys()].forEach((k) => {
-      if (/^(utm_|fbclid|gclid|si$|igshid)/i.test(k)) url.searchParams.delete(k);
-    });
-    return url.toString().replace(/\/$/, '');
-  } catch {
-    return String(u).trim().toLowerCase().replace(/\/$/, '');
-  }
-}
-
 const isDirectVideo = (u) => !!u && VIDEO_RE.test(u);
 
 function primaryLink(p) {
   if (p.link) return p.link.trim();
-  if (p.video && !isDirectVideo(p.video)) return p.video.trim();
   if (p.video) return p.video.trim();
   return '';
 }
 
+// Har post ko bilkul clean format mein banayega — koi duplicate nahi
 export function buildCaption(p, limit) {
   const link = primaryLink(p);
-  const key = link && normUrl(link);
-  const seen = new Set([p.video, p.image].filter(Boolean).map(normUrl));
-
-  // TG Studio ka `caption` ya purani posts ka `comment` — dono padhega
-  const rawBody = String(p.caption || p.comment || '');
-  const hasFooterAlready = /desivideo\.cc\.cd|Watch All 18\+Videos/i.test(rawBody);
-  const hasLinkHeader = /FULL VIDEO LINK/i.test(rawBody);
-
-  let body = rawBody
-    .replace(/<a\s+href="([^"]+)"[^>]*>(.*?)<\/a>/gi, (m, href, txt) => {
-      const k = normUrl(href);
-      if (k === key || seen.has(k)) return txt === href ? '' : txt;
-      seen.add(k);
-      return m;
-    })
-    .replace(URL_RE, (u) => {
-      const k = normUrl(u);
-      if (k === key || seen.has(k)) return '';
-      seen.add(k);
-      return u;
-    })
-    .replace(/[ \t]{2,}/g, ' ')
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-
   const title = p.title ? `<b>${esc(p.title.trim())}</b>` : '';
-  const linkLine = link && !hasLinkHeader ? `📥 <b>FULL VIDEO LINK 🔽</b>\n\n${esc(link)}` : (link && hasLinkHeader ? esc(link) : '');
-  const footer = hasFooterAlready ? '' : DEFAULT_FOOTER;
+  const linkBlock = link ? `📥 <b>FULL VIDEO LINK 🔽</b>\n\n${esc(link)}` : '';
+  const footer = DEFAULT_FOOTER;
 
-  const join = (b) => [title, b, linkLine, footer].filter(Boolean).join('\n\n');
-
-  let out = join(body);
+  const out = [title, linkBlock, footer].filter(Boolean).join('\n\n');
   if (stripTags(out).length > limit) {
-    const room = limit - stripTags(join('')).length - 4;
-    body = esc(stripTags(body).slice(0, Math.max(0, room)).trimEnd()) + '…';
-    out = join(body);
+    return [linkBlock, footer].filter(Boolean).join('\n\n').slice(0, limit);
   }
   return out;
 }
@@ -124,36 +79,65 @@ async function sendWithFallback(method, payload, field) {
   }
 }
 
+// Agar Telegram direct URL se photo fetch na kar paye to download karke upload karega
+async function sendPhotoBuffer(imgUrl, caption) {
+  const imgRes = await fetch(imgUrl, {
+    headers: { 'user-agent': 'Mozilla/5.0' },
+  });
+  if (!imgRes.ok) throw new Error(`Image fetch failed: ${imgRes.status}`);
+  const buf = await imgRes.arrayBuffer();
+  const contentType = imgRes.headers.get('content-type') || 'image/jpeg';
+
+  const form = new FormData();
+  form.append('chat_id', CHAT_ID);
+  form.append('caption', caption);
+  form.append('parse_mode', 'HTML');
+  form.append('photo', new Blob([buf], { type: contentType }), 'thumb.jpg');
+
+  const res = await fetch(`${API}/sendPhoto`, { method: 'POST', body: form });
+  const data = await res.json().catch(() => ({}));
+  if (!data.ok) throw new Error(`sendPhoto(upload): ${data.description || res.status}`);
+  return data.result;
+}
+
 async function sendPost(p) {
   const base = { chat_id: CHAT_ID };
   const img = p.image?.trim();
   const vid = p.video?.trim();
+  const caption = buildCaption(p, CAPTION_LIMIT);
 
+  // 1) Agar direct video file ho to sendVideo try karo
   if (isDirectVideo(vid)) {
     try {
       return await sendWithFallback(
         'sendVideo',
-        { ...base, video: vid, caption: buildCaption(p, CAPTION_LIMIT), supports_streaming: true },
+        { ...base, video: vid, caption, supports_streaming: true },
         'caption',
       );
     } catch (e) {
-      console.warn('sendVideo failed, falling back:', e.message);
+      console.warn('sendVideo failed, falling back to photo:', e.message);
       p = { ...p, link: p.link || vid };
     }
   }
 
+  // 2) Photo with retry + buffer upload fallback
   if (img) {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        return await sendWithFallback('sendPhoto', { ...base, photo: img, caption }, 'caption');
+      } catch (e) {
+        console.warn(`sendPhoto URL attempt ${attempt} failed:`, e.message);
+        if (attempt === 1) await sleep(2000);
+      }
+    }
     try {
-      return await sendWithFallback(
-        'sendPhoto',
-        { ...base, photo: img, caption: buildCaption(p, CAPTION_LIMIT) },
-        'caption',
-      );
+      return await sendPhotoBuffer(img, caption);
     } catch (e) {
-      console.warn('sendPhoto failed, falling back to text:', e.message);
+      console.warn('sendPhoto upload failed, falling back to text:', e.message);
     }
   }
 
+  // 3) Last resort: text message with link preview
   const link = primaryLink(p);
   return await sendWithFallback(
     'sendMessage',
@@ -180,7 +164,7 @@ async function saveQueue(queue, posts) {
   await writeFile(QUEUE_PATH, JSON.stringify(out, null, 2) + '\n');
 }
 
-if (process.argv.includes('--apply')) {
+if (isApplyMode) {
   const updates = JSON.parse(await readFile(RESULT_FILE, 'utf8').catch(() => '[]'));
   const { queue, posts } = await loadQueue();
   for (const u of updates) {
@@ -202,7 +186,6 @@ if (posts.length === 0) {
   process.exit(0);
 }
 
-// Auto-repeat (loop): agar koi pending post nahi bachi, to sabko wapas pending kar do
 const hasPending = posts.some((p) => (p.status || 'pending') === 'pending');
 if (!hasPending) {
   console.log('All posts were sent — resetting queue for repeat loop.');
