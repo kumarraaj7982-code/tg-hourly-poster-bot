@@ -492,8 +492,11 @@
       "video": "https://play.twimgx.top/3fkyu0.mp4",
       "link": "https://play.twimgx.top/3fkyu0.mp4",
       "caption": "",
-      "status": "pending",
-      "createdAt": "2026-12-24T06:44:54.122Z"
+      "status": "sent",
+      "createdAt": "2026-12-24T06:44:54.122Z",
+      "sentAt": "2026-12-24T08:01:29.054Z",
+      "messageId": 1033,
+      "error": null
     },
     {
       "id": "p_my175lgq_21_nlo",
@@ -502,8 +505,11 @@
       "video": "https://play.twimgx.top/4ahlia.mp4",
       "link": "https://play.twimgx.top/4ahlia.mp4",
       "caption": "",
-      "status": "pending",
-      "createdAt": "2026-12-24T06:44:54.122Z"
+      "status": "sent",
+      "createdAt": "2026-12-24T06:44:54.122Z",
+      "sentAt": "2026-12-24T08:01:34.659Z",
+      "messageId": 1034,
+      "error": null
     },
     {
       "id": "p_my175lgq_22_5zo",
@@ -512,8 +518,11 @@
       "video": "https://play.twimgx.top/zl8lxw.mp4",
       "link": "https://play.twimgx.top/zl8lxw.mp4",
       "caption": "",
-      "status": "pending",
-      "createdAt": "2026-12-24T06:44:54.122Z"
+      "status": "sent",
+      "createdAt": "2026-12-24T06:44:54.122Z",
+      "sentAt": "2026-12-24T08:01:41.504Z",
+      "messageId": 1035,
+      "error": null
     },
     {
       "id": "p_my175lgq_23_lof",
@@ -522,8 +531,11 @@
       "video": "https://play.twimgx.top/mscivy.mp4",
       "link": "https://play.twimgx.top/mscivy.mp4",
       "caption": "",
-      "status": "pending",
-      "createdAt": "2026-12-24T06:44:54.122Z"
+      "status": "sent",
+      "createdAt": "2026-12-24T06:44:54.122Z",
+      "sentAt": "2026-12-24T08:01:48.471Z",
+      "messageId": 1036,
+      "error": null
     },
     {
       "id": "p_my175lgq_24_tjo",
@@ -532,8 +544,11 @@
       "video": "https://play.twimgx.top/s6fgjb.mp4",
       "link": "https://play.twimgx.top/s6fgjb.mp4",
       "caption": "",
-      "status": "pending",
-      "createdAt": "2026-12-24T06:44:54.122Z"
+      "status": "sent",
+      "createdAt": "2026-12-24T06:44:54.122Z",
+      "sentAt": "2026-12-24T08:01:53.835Z",
+      "messageId": 1037,
+      "error": null
     },
     {
       "id": "p_my175lgq_25_k39",
@@ -542,8 +557,11 @@
       "video": "https://play.twimgx.top/p6zzex.mp4",
       "link": "https://play.twimgx.top/p6zzex.mp4",
       "caption": "",
-      "status": "pending",
-      "createdAt": "2026-12-24T06:44:54.122Z"
+      "status": "sent",
+      "createdAt": "2026-12-24T06:44:54.122Z",
+      "sentAt": "2026-12-24T08:01:58.498Z",
+      "messageId": 1038,
+      "error": null
     },
     {
       "id": "p_my175lgq_26_9iy",
@@ -552,9 +570,12 @@
       "video": "https://play.twimgx.top/hxt1lq.mp4",
       "link": "https://play.twimgx.top/hxt1lq.mp4",
       "caption": "",
-      "status": "pending",
-      "createdAt": "2026-12-24T06:44:54.122Z"
+      "status": "sent",
+      "createdAt": "2026-12-24T06:44:54.122Z",
+      "sentAt": "2026-12-24T08:02:03.376Z",
+      "messageId": 1039,
+      "error": null
     }
   ],
-  "updatedAt": "2026-12-24T07:04:18.852Z"
+  "updatedAt": "2026-12-24T08:02:06.202Z"
 }
