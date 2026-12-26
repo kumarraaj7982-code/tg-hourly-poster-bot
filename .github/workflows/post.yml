@@ -1,10 +1,7 @@
-# TG Bulk Poster — .github/workflows/post.yml
-# Triggered every hour by cron-job.org (workflow_dispatch API).
 name: Post next to Telegram
 
 on:
   workflow_dispatch:
-  # Optional backup schedule (GitHub cron can be delayed). Uncomment to use:
   # schedule:
   #   - cron: '7 * * * *'
 
