@@ -3,13 +3,13 @@ import { readFile, writeFile } from 'node:fs/promises';
 const BOT_TOKEN = process.env.BOT_TOKEN;
 const CHAT_ID = process.env.CHAT_ID;
 const QUEUE_PATH = process.env.QUEUE_PATH || 'queue.json';
+const LOOP_PATH = process.env.LOOP_PATH || 'loop_state.json';
 const RESULT_FILE = process.env.RESULT_FILE || '/tmp/tg-result.json';
 
 const POSTS_PER_RUN = 20;
 const DELAY_MS = 3000;
 const CAPTION_LIMIT = 1024;
 const TEXT_LIMIT = 4096;
-const REPEAT_LOOP = false;
 
 const isApplyMode = process.argv.includes('--apply');
 
@@ -23,20 +23,33 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const esc = (s = '') =>
   String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-function buildCaption(p, limit) {
+const stripTags = (s = '') =>
+  String(s)
+    .replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, '&');
+
+export function buildCaption(p, limit = CAPTION_LIMIT) {
   const title = p.title ? `<b>${esc(String(p.title).trim())}</b>` : '';
-  const links = String(p.links || p.link || '').trim();
+  const links = String(p.links || p.link || p.video || '').trim();
   const comment = String(p.comment || p.caption || '').trim();
 
-  const out = [
+  const parts = [
     title,
     links ? esc(links) : '',
     comment ? esc(comment) : '',
-  ]
-    .filter(Boolean)
-    .join('\n\n');
+  ].filter(Boolean);
 
-  return out.slice(0, limit);
+  let out = parts.join('\n\n');
+  if (stripTags(out).length > limit) {
+    out = [links ? esc(links) : '', comment ? esc(comment) : '']
+      .filter(Boolean)
+      .join('\n\n')
+      .slice(0, limit);
+  }
+  return out;
 }
 
 async function tgRaw(method, payload) {
@@ -103,10 +116,10 @@ async function sendPost(p) {
         return await tg('sendPhoto', {
           chat_id: CHAT_ID,
           photo: img,
-          caption: caption.replace(/<[^>]+>/g, ''),
+          caption: stripTags(caption).slice(0, CAPTION_LIMIT),
         });
       }
-      return await sendPhotoBuffer(img, caption);
+      return await sendPhotoBuffer(img, stripTags(caption).slice(0, CAPTION_LIMIT));
     }
   }
 
@@ -133,15 +146,46 @@ async function saveQueue(queue, posts) {
   await writeFile(QUEUE_PATH, JSON.stringify(out, null, 2) + '\n');
 }
 
+async function loadLoopState(totalPosts) {
+  const raw = await readFile(LOOP_PATH, 'utf8').catch(() => '{"cursor":0}');
+  const state = JSON.parse(raw);
+  let cursor = Number(state?.cursor || 0);
+  if (!Number.isFinite(cursor) || cursor < 0) cursor = 0;
+  if (totalPosts > 0) cursor = cursor % totalPosts;
+  return { cursor };
+}
+
+async function saveLoopState(cursor) {
+  await writeFile(
+    LOOP_PATH,
+    JSON.stringify({ cursor, updatedAt: new Date().toISOString() }, null, 2) + '\n',
+  );
+}
+
+function isPriorityNew(p) {
+  return (
+    p.priority === true ||
+    (p.status === 'pending' && Number(p.sentCount || 0) === 0 && p.isNew === true)
+  );
+}
+
 if (isApplyMode) {
-  const updates = JSON.parse(await readFile(RESULT_FILE, 'utf8').catch(() => '[]'));
+  const payload = JSON.parse(
+    await readFile(RESULT_FILE, 'utf8').catch(() => '{"updates":[],"cursor":0}'),
+  );
+  const updates = Array.isArray(payload) ? payload : payload.updates || [];
   const { queue, posts } = await loadQueue();
+
   for (const u of updates) {
     const item = posts.find((x) => x.id === u.id);
     if (item) Object.assign(item, u.patch);
   }
   await saveQueue(queue, posts);
-  console.log(`Applied ${updates.length} update(s) to ${QUEUE_PATH}`);
+
+  if (!Array.isArray(payload) && typeof payload.cursor === 'number') {
+    await saveLoopState(payload.cursor);
+  }
+  console.log(`Applied ${updates.length} update(s).`);
   process.exit(0);
 }
 
@@ -150,32 +194,52 @@ const updates = [];
 
 if (!posts.length) {
   console.log('Queue empty.');
-  await writeFile(RESULT_FILE, '[]');
+  await writeFile(RESULT_FILE, JSON.stringify({ updates: [], cursor: 0 }));
   process.exit(0);
 }
 
-const hasPending = posts.some((p) => (p.status || 'pending') === 'pending');
-if (!hasPending && REPEAT_LOOP) {
-  for (const p of posts) {
-    const patch = { status: 'pending', error: null };
-    Object.assign(p, patch);
-    updates.push({ id: p.id, patch });
+for (let i = 0; i < posts.length; i++) {
+  if (!posts[i].id) posts[i].id = `p_${Date.now().toString(36)}_${i}`;
+}
+
+const { cursor: startCursor } = await loadLoopState(posts.length);
+let cursor = startCursor;
+
+// 1) Pehle nayi priority posts uthao
+const priorityItems = posts.filter((p) => isPriorityNew(p));
+
+// 2) Baaki loop posts cursor se clockwise order mein lo
+const loopOrder = [];
+for (let offset = 0; offset < posts.length; offset++) {
+  const idx = (startCursor + offset) % posts.length;
+  const p = posts[idx];
+  if (!isPriorityNew(p)) {
+    loopOrder.push({ index: idx, post: p });
   }
 }
 
+const batch = [];
+for (const p of priorityItems) {
+  if (batch.length >= POSTS_PER_RUN) break;
+  batch.push({ isPriority: true, index: -1, post: p });
+}
+for (const entry of loopOrder) {
+  if (batch.length >= POSTS_PER_RUN) break;
+  batch.push({ isPriority: false, index: entry.index, post: entry.post });
+}
+
 let sent = 0;
-let tried = 0;
+let lastLoopIndex = null;
 
-for (const p of posts) {
-  if ((p.status || 'pending') !== 'pending') continue;
-  if (tried >= POSTS_PER_RUN) break;
-  tried++;
-  if (!p.id) p.id = `p_${Date.now().toString(36)}_${tried}`;
-
+for (let i = 0; i < batch.length; i++) {
+  const { isPriority, index, post: p } = batch[i];
   try {
     const msg = await sendPost(p);
     const patch = {
       status: 'sent',
+      priority: false,
+      isNew: false,
+      sentCount: Number(p.sentCount || 0) + 1,
       sentAt: new Date().toISOString(),
       messageId: msg?.message_id ?? null,
       error: null,
@@ -183,7 +247,8 @@ for (const p of posts) {
     Object.assign(p, patch);
     updates.push({ id: p.id, patch });
     sent++;
-    console.log(`[${tried}/${POSTS_PER_RUN}] Sent ${p.id}`);
+    if (!isPriority && index >= 0) lastLoopIndex = index;
+    console.log(`[${i + 1}/${batch.length}] Sent ${p.id} (${isPriority ? 'NEW' : 'LOOP'})`);
   } catch (e) {
     const patch = {
       status: 'failed',
@@ -192,13 +257,21 @@ for (const p of posts) {
     };
     Object.assign(p, patch);
     updates.push({ id: p.id, patch });
-    console.error(`[${tried}/${POSTS_PER_RUN}] Failed ${p.id}: ${patch.error}`);
+    console.error(`[${i + 1}/${batch.length}] Failed ${p.id}: ${patch.error}`);
   }
 
-  if (tried < POSTS_PER_RUN) await sleep(DELAY_MS);
+  if (i < batch.length - 1) await sleep(DELAY_MS);
 }
 
-await writeFile(RESULT_FILE, JSON.stringify(updates));
+if (lastLoopIndex !== null) {
+  cursor = (lastLoopIndex + 1) % posts.length;
+} else {
+  cursor = startCursor % posts.length;
+}
+
+await writeFile(RESULT_FILE, JSON.stringify({ updates, cursor }));
 await saveQueue(queue, posts);
-console.log(`Done: ${sent}/${tried} sent.`);
-if (tried > 0 && sent === 0) process.exitCode = 1;
+await saveLoopState(cursor);
+
+console.log(`Done: ${sent}/${batch.length} sent. Next loop cursor: ${cursor}`);
+if (batch.length > 0 && sent === 0) process.exitCode = 1;
