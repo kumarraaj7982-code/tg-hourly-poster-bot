@@ -2,6 +2,7 @@ name: Post next to Telegram
 
 on:
   workflow_dispatch:
+  # Optional backup schedule:
   # schedule:
   #   - cron: '7 * * * *'
 
@@ -28,23 +29,27 @@ jobs:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CHAT_ID: ${{ secrets.CHAT_ID }}
           QUEUE_PATH: queue.json
+          LOOP_PATH: loop_state.json
+          RESULT_FILE: /tmp/tg-result.json
         run: node sender.mjs
 
       - name: Save queue
         if: always()
         env:
           QUEUE_PATH: queue.json
+          LOOP_PATH: loop_state.json
+          RESULT_FILE: /tmp/tg-result.json
         run: |
           git config user.name "tg-poster-bot"
           git config user.email "tg-poster-bot@users.noreply.github.com"
-          [ -s /tmp/tg-result.json ] || exit 0
+          [ -s "$RESULT_FILE" ] || exit 0
           for i in 1 2 3 4; do
             git fetch origin "$GITHUB_REF_NAME"
             git reset --hard "origin/$GITHUB_REF_NAME"
             node sender.mjs --apply
-            git add queue.json
+            git add queue.json loop_state.json
             git diff --cached --quiet && exit 0
-            git commit -m "queue: update post status [skip ci]"
+            git commit -m "queue: update post status & loop cursor [skip ci]"
             git push origin "HEAD:$GITHUB_REF_NAME" && exit 0
             sleep $((i * 3))
           done
