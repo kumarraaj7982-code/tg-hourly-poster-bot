@@ -6,15 +6,15 @@
       "image": "https://i.ibb.co/b59RsRLp/frame.jpg",
       "links": "https://t.me/VidoyPlayerBot/player?startapp=my31udz6nmfz5",
       "comment": "ALL CHANNEL JOIN 🥵👍🏻\n\nhttps://t.me/Diskwalachannelbot",
-      "status": "pending",
-      "priority": true,
-      "isNew": true,
-      "sentCount": 0,
+      "status": "sent",
+      "priority": false,
+      "isNew": false,
+      "sentCount": 1,
       "createdAt": "2026-12-26T07:53:45.431Z",
-      "sentAt": null,
-      "messageId": null,
+      "sentAt": "2026-12-26T07:54:22.805Z",
+      "messageId": 1774,
       "error": null
     }
   ],
-  "updatedAt": "2026-12-26T07:53:46.106Z"
+  "updatedAt": "2026-12-26T07:54:23.251Z"
 }
