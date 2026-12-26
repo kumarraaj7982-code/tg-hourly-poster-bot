@@ -32,22 +32,37 @@ const stripTags = (s = '') =>
     .replace(/&amp;/g, '&');
 
 export function buildCaption(p, limit = CAPTION_LIMIT) {
-  const title = p.title ? `<b>${esc(String(p.title).trim())}</b>` : '';
+  const image = String(p.image || '').trim();
   const links = String(p.links || p.link || p.video || '').trim();
   const comment = String(p.comment || p.caption || '').trim();
+  const rawFormat = String(p.format || p.rawText || '').trim();
 
-  const parts = [
-    title,
-    links ? esc(links) : '',
-    comment ? esc(comment) : '',
-  ].filter(Boolean);
+  if (rawFormat) {
+    let out = rawFormat
+      .replaceAll('{title}', String(p.title || '').trim())
+      .replaceAll('{image}', image)
+      .replaceAll('{links}', links)
+      .replaceAll('{comment}', comment);
 
-  let out = parts.join('\n\n');
+    const extra = [];
+    if (!rawFormat.includes('{links}') && links) extra.push(links);
+    if (!rawFormat.includes('{comment}') && comment) extra.push(comment);
+    if (extra.length) out = [out, ...extra].filter(Boolean).join('\n\n');
+
+    return out.slice(0, limit);
+  }
+
+  const parts = [];
+  if (links) {
+    parts.push(`📥 𝙁𝙐𝙇𝙇 𝙑𝙄𝘿𝙀𝙊 𝙇𝙄𝙉𝙆 🔽\n\n${esc(links)}`);
+  }
+  if (comment) {
+    parts.push(esc(comment));
+  }
+
+  const out = parts.join('\n\n');
   if (stripTags(out).length > limit) {
-    out = [links ? esc(links) : '', comment ? esc(comment) : '']
-      .filter(Boolean)
-      .join('\n\n')
-      .slice(0, limit);
+    return out.slice(0, limit);
   }
   return out;
 }
@@ -205,10 +220,8 @@ for (let i = 0; i < posts.length; i++) {
 const { cursor: startCursor } = await loadLoopState(posts.length);
 let cursor = startCursor;
 
-// 1) Pehle nayi priority posts uthao
 const priorityItems = posts.filter((p) => isPriorityNew(p));
 
-// 2) Baaki loop posts cursor se clockwise order mein lo
 const loopOrder = [];
 for (let offset = 0; offset < posts.length; offset++) {
   const idx = (startCursor + offset) % posts.length;
