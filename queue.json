@@ -20,9 +20,9 @@
       "image": "https://i.ibb.co/PGBhPg7h/frame.jpg",
       "links": "https://t.me/VidoyPlayerBot/player?startapp=my337ohk7jyv6",
       "comment": "ALL CHANNEL JOIN 🥵👍🏻\n\nhttps://t.me/Diskwalachannelbot",
-      "status": "sent",
-      "priority": false,
-      "isNew": false,
+      "status": "pending",
+      "priority": true,
+      "isNew": true,
       "sentCount": 6,
       "createdAt": "2026-12-26T07:56:03.050Z",
       "sentAt": "2026-12-28T05:02:02.774Z",
@@ -5561,5 +5561,5 @@
       "error": null
     }
   ],
-  "updatedAt": "2026-12-28T09:43:25.230Z"
+  "updatedAt": "2026-12-28T09:43:33.825Z"
 }
