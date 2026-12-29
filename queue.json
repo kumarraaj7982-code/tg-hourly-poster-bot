@@ -3817,10 +3817,10 @@
       "status": "sent",
       "priority": false,
       "isNew": false,
-      "sentCount": 3,
+      "sentCount": 4,
       "createdAt": "2026-12-26T17:45:43.972Z",
-      "sentAt": "2026-12-28T19:01:34.832Z",
-      "messageId": 2978,
+      "sentAt": "2026-12-29T15:01:23.687Z",
+      "messageId": 3375,
       "error": null
     },
     {
@@ -3831,10 +3831,10 @@
       "status": "sent",
       "priority": false,
       "isNew": false,
-      "sentCount": 3,
+      "sentCount": 4,
       "createdAt": "2026-12-26T17:45:43.972Z",
-      "sentAt": "2026-12-28T19:01:38.362Z",
-      "messageId": 2979,
+      "sentAt": "2026-12-29T15:01:27.284Z",
+      "messageId": 3376,
       "error": null
     },
     {
@@ -3845,10 +3845,10 @@
       "status": "sent",
       "priority": false,
       "isNew": false,
-      "sentCount": 3,
+      "sentCount": 4,
       "createdAt": "2026-12-26T17:45:43.972Z",
-      "sentAt": "2026-12-28T19:01:42.379Z",
-      "messageId": 2980,
+      "sentAt": "2026-12-29T15:01:30.890Z",
+      "messageId": 3377,
       "error": null
     },
     {
@@ -3859,10 +3859,10 @@
       "status": "sent",
       "priority": false,
       "isNew": false,
-      "sentCount": 3,
+      "sentCount": 4,
       "createdAt": "2026-12-26T17:45:43.972Z",
-      "sentAt": "2026-12-28T19:01:47.077Z",
-      "messageId": 2981,
+      "sentAt": "2026-12-29T15:01:35.365Z",
+      "messageId": 3378,
       "error": null
     },
     {
@@ -3873,10 +3873,10 @@
       "status": "sent",
       "priority": false,
       "isNew": false,
-      "sentCount": 3,
+      "sentCount": 4,
       "createdAt": "2026-12-26T17:45:43.972Z",
-      "sentAt": "2026-12-28T19:01:50.735Z",
-      "messageId": 2982,
+      "sentAt": "2026-12-29T15:01:38.877Z",
+      "messageId": 3379,
       "error": null
     },
     {
@@ -3887,10 +3887,10 @@
       "status": "sent",
       "priority": false,
       "isNew": false,
-      "sentCount": 3,
+      "sentCount": 4,
       "createdAt": "2026-12-26T17:45:43.972Z",
-      "sentAt": "2026-12-28T19:01:55.368Z",
-      "messageId": 2983,
+      "sentAt": "2026-12-29T15:01:43.340Z",
+      "messageId": 3380,
       "error": null
     },
     {
@@ -3901,10 +3901,10 @@
       "status": "sent",
       "priority": false,
       "isNew": false,
-      "sentCount": 3,
+      "sentCount": 4,
       "createdAt": "2026-12-26T17:45:43.972Z",
-      "sentAt": "2026-12-28T19:01:58.895Z",
-      "messageId": 2984,
+      "sentAt": "2026-12-29T15:01:47.020Z",
+      "messageId": 3381,
       "error": null
     },
     {
@@ -3915,10 +3915,10 @@
       "status": "sent",
       "priority": false,
       "isNew": false,
-      "sentCount": 3,
+      "sentCount": 4,
       "createdAt": "2026-12-26T17:45:43.972Z",
-      "sentAt": "2026-12-28T19:02:02.525Z",
-      "messageId": 2985,
+      "sentAt": "2026-12-29T15:01:50.844Z",
+      "messageId": 3382,
       "error": null
     },
     {
@@ -3929,10 +3929,10 @@
       "status": "sent",
       "priority": false,
       "isNew": false,
-      "sentCount": 3,
+      "sentCount": 4,
       "createdAt": "2026-12-27T15:13:14.188Z",
-      "sentAt": "2026-12-28T19:02:07.076Z",
-      "messageId": 2986,
+      "sentAt": "2026-12-29T15:01:55.839Z",
+      "messageId": 3383,
       "error": null
     },
     {
@@ -3943,10 +3943,10 @@
       "status": "sent",
       "priority": false,
       "isNew": false,
-      "sentCount": 3,
+      "sentCount": 4,
       "createdAt": "2026-12-27T15:13:14.188Z",
-      "sentAt": "2026-12-28T19:02:10.697Z",
-      "messageId": 2987,
+      "sentAt": "2026-12-29T15:01:59.529Z",
+      "messageId": 3384,
       "error": null
     },
     {
@@ -3957,10 +3957,10 @@
       "status": "sent",
       "priority": false,
       "isNew": false,
-      "sentCount": 3,
+      "sentCount": 4,
       "createdAt": "2026-12-27T15:13:14.188Z",
-      "sentAt": "2026-12-28T19:02:14.552Z",
-      "messageId": 2988,
+      "sentAt": "2026-12-29T15:02:03.038Z",
+      "messageId": 3385,
       "error": null
     },
     {
@@ -3971,10 +3971,10 @@
       "status": "sent",
       "priority": false,
       "isNew": false,
-      "sentCount": 3,
+      "sentCount": 4,
       "createdAt": "2026-12-27T15:13:14.188Z",
-      "sentAt": "2026-12-28T19:02:17.934Z",
-      "messageId": 2989,
+      "sentAt": "2026-12-29T15:02:06.758Z",
+      "messageId": 3386,
       "error": null
     },
     {
@@ -3982,28 +3982,30 @@
       "image": "https://i.ibb.co/3YczNWpH/frame.jpg",
       "links": "https://t.me/VidoyPlayerBot/player?startapp=vmy5zkm0h7a50ec71",
       "comment": "𝐖𝐚𝐭𝐜𝐡 𝐀𝐥𝐥 𝟏𝟖+𝐕𝐢𝐝𝐞𝐨𝐬 🍑👇 No app \n\nhttps://t.me/+5H1HZrKSjX45MTVl",
-      "status": "sent",
+      "status": "failed",
       "priority": false,
       "isNew": false,
       "sentCount": 3,
       "createdAt": "2026-12-27T15:13:14.188Z",
       "sentAt": "2026-12-28T19:02:25.504Z",
       "messageId": 2990,
-      "error": null
+      "error": "fetch failed",
+      "failedAt": "2026-12-29T15:02:40.616Z"
     },
     {
       "id": "p_my5zmvgs_f92b0be2",
       "image": "https://i.ibb.co/d067nWdm/frame.jpg",
       "links": "https://t.me/VidoyPlayerBot/player?startapp=vmy5zkm0h01885f4e",
       "comment": "𝐖𝐚𝐭𝐜𝐡 𝐀𝐥𝐥 𝟏𝟖+𝐕𝐢𝐝𝐞𝐨𝐬 🍑👇 No app \n\nhttps://t.me/+5H1HZrKSjX45MTVl",
-      "status": "sent",
+      "status": "failed",
       "priority": false,
       "isNew": false,
       "sentCount": 3,
       "createdAt": "2026-12-27T15:13:14.188Z",
       "sentAt": "2026-12-28T19:02:30.759Z",
       "messageId": 2991,
-      "error": null
+      "error": "fetch failed",
+      "failedAt": "2026-12-29T15:02:51.781Z"
     },
     {
       "id": "p_my5zmvgs_25135963",
@@ -4013,10 +4015,10 @@
       "status": "sent",
       "priority": false,
       "isNew": false,
-      "sentCount": 3,
+      "sentCount": 4,
       "createdAt": "2026-12-27T15:13:14.188Z",
-      "sentAt": "2026-12-28T19:02:35.210Z",
-      "messageId": 2992,
+      "sentAt": "2026-12-29T15:02:56.854Z",
+      "messageId": 3387,
       "error": null
     },
     {
@@ -4027,10 +4029,10 @@
       "status": "sent",
       "priority": false,
       "isNew": false,
-      "sentCount": 3,
+      "sentCount": 4,
       "createdAt": "2026-12-27T15:13:14.188Z",
-      "sentAt": "2026-12-28T19:02:39.519Z",
-      "messageId": 2993,
+      "sentAt": "2026-12-29T15:03:01.407Z",
+      "messageId": 3388,
       "error": null
     },
     {
@@ -4041,10 +4043,10 @@
       "status": "sent",
       "priority": false,
       "isNew": false,
-      "sentCount": 3,
+      "sentCount": 4,
       "createdAt": "2026-12-27T15:13:14.188Z",
-      "sentAt": "2026-12-28T19:02:43.706Z",
-      "messageId": 2994,
+      "sentAt": "2026-12-29T15:03:06.134Z",
+      "messageId": 3389,
       "error": null
     },
     {
@@ -4055,10 +4057,10 @@
       "status": "sent",
       "priority": false,
       "isNew": false,
-      "sentCount": 3,
+      "sentCount": 4,
       "createdAt": "2026-12-27T15:13:14.188Z",
-      "sentAt": "2026-12-28T20:01:20.249Z",
-      "messageId": 2995,
+      "sentAt": "2026-12-29T15:03:09.713Z",
+      "messageId": 3390,
       "error": null
     },
     {
@@ -4069,10 +4071,10 @@
       "status": "sent",
       "priority": false,
       "isNew": false,
-      "sentCount": 3,
+      "sentCount": 4,
       "createdAt": "2026-12-27T15:13:14.188Z",
-      "sentAt": "2026-12-28T20:01:23.668Z",
-      "messageId": 2996,
+      "sentAt": "2026-12-29T15:03:13.241Z",
+      "messageId": 3391,
       "error": null
     },
     {
@@ -4083,10 +4085,10 @@
       "status": "sent",
       "priority": false,
       "isNew": false,
-      "sentCount": 3,
+      "sentCount": 4,
       "createdAt": "2026-12-27T15:13:14.188Z",
-      "sentAt": "2026-12-28T20:01:28.190Z",
-      "messageId": 2997,
+      "sentAt": "2026-12-29T15:03:17.785Z",
+      "messageId": 3392,
       "error": null,
       "failedAt": "2026-12-27T16:03:10.682Z"
     },
@@ -5561,5 +5563,5 @@
       "error": null
     }
   ],
-  "updatedAt": "2026-12-29T14:02:41.758Z"
+  "updatedAt": "2026-12-29T15:03:18.130Z"
 }
